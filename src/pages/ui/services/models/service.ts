@@ -110,6 +110,7 @@ interface Replica {
 }
 
 interface Synchronous {
+  mode: "" | "script" | "http"
   min_scale: number;
   max_scale: number;
 }
