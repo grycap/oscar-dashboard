@@ -575,8 +575,10 @@ export function normalizeFDL<T>(obj: T): T {
 
 export function getFDLAndScriptText(service: Service): { fdlText: string; scriptText: string } {
   const auxService = structuredClone(service);
-  const scriptText = auxService.script.toString();
-  auxService.script = "script.sh"; // Replace script content with placeholder for FDL
+  const scriptText = auxService.script ?? "";
+  if (scriptText) {
+    auxService.script = "script.sh";
+  }
   const getOSCARServiceFDL =  {functions: { oscar: [ {oscar_service: auxService} ] }}
   const fdlText = stringify(removeEmpty(getOSCARServiceFDL));
 

@@ -114,7 +114,7 @@ export default function MoreActionsPopover({
           <Download className="mr-2 h-4 w-4" />
           <span>Download FDL</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleDownloadFdlORScript(service, "script")}>
+        <DropdownMenuItem disabled={!service.script} onClick={() => handleDownloadFdlORScript(service, "script")}>
           <Download className="mr-2 h-4 w-4" />
           <span>Download Script</span>
         </DropdownMenuItem>
