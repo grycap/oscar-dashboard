@@ -1,6 +1,7 @@
 import { ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { axiosExposedServiceIsAlive, exposedServiceIsAlive, getExposedServiceUrl, isVersionLower } from "@/lib/utils";
+import { getExposedServiceUrl, isVersionLower } from "@/lib/utils";
+import { pollServiceHealth } from "@/lib/serviceHealth";
 import { Service } from "@/pages/ui/services/models/service";
 import { Link } from "react-router-dom";
 import OscarColors from "@/styles";
@@ -23,12 +24,15 @@ function SimpleServiceRedirectButton({
   axios?: boolean;
 }) {
   const [isAlive, setIsAlive] = useState<boolean | null>(null);
-  const { systemConfig, clusterInfo } = useAuth();
+  const { authData, systemConfig, clusterInfo } = useAuth();
   const redirectLink = getExposedServiceUrl(endpoint, service.name, interpolateVariables(service, additionalExposedPathArgs), systemConfig?.config);
   const serviceIsStopped = service.deployment?.state === "stopped";
 
   const safeHealthcheckPath = healthcheckPath.startsWith("/") ? healthcheckPath.slice(1).trim() : healthcheckPath
   const healthcheckLink = getExposedServiceUrl(endpoint, service.name, safeHealthcheckPath, systemConfig?.config);
+  const clusterVersion = clusterInfo?.version;
+  const configReady = !!systemConfig;
+  const { endpoint: authEndpoint, token, user, password } = authData;
       
   /**
    * Interpolate variables in the additionalExposedPathArgs string.
@@ -56,40 +60,45 @@ function SimpleServiceRedirectButton({
   }
 
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
     const checkStatus = async () => {
+      setIsAlive(null);
+      if (!configReady || !clusterVersion) return;
+
       if (serviceIsStopped) {
-        if (isMounted) setIsAlive(false);
+        setIsAlive(false);
         return;
       }
 
-      if (clusterInfo && isVersionLower(clusterInfo.version, "3.6.4")) {
-        if (isMounted) setIsAlive(true);
+      if (isVersionLower(clusterVersion, "3.6.4")) {
+        setIsAlive(true);
         return;
       }
       try {
-        if (axios) {
-          const status = await axiosExposedServiceIsAlive(healthcheckLink, 10000, 20);
-          if (isMounted) { 
-            setIsAlive(status);
-          }
-        } else {
-          const status = await exposedServiceIsAlive(healthcheckLink, 10000, 20);
-          if (isMounted) { 
-            setIsAlive(status);
-          }
+        const status = await pollServiceHealth(healthcheckLink, {
+          endpoint: authEndpoint,
+          serviceName: service.name,
+          token,
+          username: user,
+          password,
+          signal: controller.signal,
+          transport: axios ? "axios" : "fetch",
+          delay: 10000,
+          attempts: 20,
+        });
+        if (!controller.signal.aborted) {
+          setIsAlive(status);
         }
       } catch (error) {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
+          console.error(`Health check failed for ${service.name}:`, error);
           setIsAlive(false);
         }
       }
     };
-    checkStatus();
-    return () => {
-      isMounted = false;
-    };
-  }, [service.name, endpoint, healthcheckPath, serviceIsStopped]);
+    void checkStatus();
+    return () => controller.abort();
+  }, [service.name, serviceIsStopped, healthcheckLink, configReady, clusterVersion, authEndpoint, token, user, password, axios]);
 
   if (serviceIsStopped) {
     return (
