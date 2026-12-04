@@ -29,11 +29,7 @@ class ScriptIndexError extends Error {
 }
 
 export function safeScriptExtractor(scriptname: string, scripts: string[]): string {
-  if (scripts.length === 1) {
-    return scripts[0] ?? " ";
-  }
-
-  const index = getScriptIndex(scriptname);
+  const index = scripts.length === 1 ? 0 : getScriptIndex(scriptname);
   const script = scripts[index];
 
   if (!script) {
@@ -65,7 +61,6 @@ export const yamlToServicesOnly = (fdlString: string, exposePortsToArray = false
       obj.functions.oscar.forEach((service: Record<string, TmpService>) => {
         const serviceKey = Object.keys(service)[0];
         const serviceParams = service[serviceKey];
-        //serviceParams.script = safeScriptExtractor(serviceParams.script.toString(), scripts);
         serviceParams.storage_providers = obj.storage_providers || {};
         serviceParams.clusters = obj.clusters || {};
         serviceParams.visibility = serviceParams.visibility ?? ServiceVisibility.private;
@@ -122,7 +117,9 @@ const yamlToServices = (fdlString: string, scriptString: string, exposePortsToAr
       obj.functions.oscar.forEach((service: Record<string, TmpService>) => {
         const serviceKey = Object.keys(service)[0];
         const serviceParams = service[serviceKey];
-        serviceParams.script = scriptContent;
+        if (serviceParams.script) {
+          serviceParams.script = scriptContent;
+        }
         serviceParams.storage_providers = obj.storage_providers || {};
         serviceParams.clusters = obj.clusters || {};
         serviceParams.visibility = serviceParams.visibility ?? ServiceVisibility.private;

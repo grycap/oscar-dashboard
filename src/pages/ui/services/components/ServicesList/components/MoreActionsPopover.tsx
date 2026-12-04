@@ -10,10 +10,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { alert } from "@/lib/alert";
-import { MoreVertical, Activity, Play, Key, Edit, Trash, RefreshCw, Square, Download } from "lucide-react";
+import { MoreVertical, Activity, Play, Key, Edit, Trash, Download } from "lucide-react";
 import OscarColors from "@/styles";
 import { ServiceLifecycleAction } from "@/api/services/lifecycleServiceApi";
 import { downloadString, getFDLAndScriptText } from "@/lib/utils";
+import ServiceLifecycleActions, { isExposedService } from "@/components/ServiceLifecycleActions";
 
 interface Props {
   service: Service;
@@ -34,9 +35,6 @@ export default function MoreActionsPopover({
   handleLifecycleService,
   lifecycleIsLoading = false,
 }: Props) {
-  const isExposedService = service.expose?.api_port?.length > 0 || service.expose?.nodePort?.length > 0;
-  const isStopped = service.deployment?.state === "stopped";
-
   function handleDownloadFdlORScript(service: Service, type: "fdl" | "script") {
     
     const { fdlText, scriptText } = getFDLAndScriptText(service);
@@ -73,29 +71,14 @@ export default function MoreActionsPopover({
             <span>Invoke</span>            
           </div>
         </DropdownMenuItem>
-        {isExposedService && (
+        {isExposedService(service) && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
+            <ServiceLifecycleActions
+              service={service}
               disabled={lifecycleIsLoading}
-              onClick={() => handleLifecycleService(isStopped ? "start" : "stop")}
-            >
-              {isStopped ? (
-                <Play className="mr-2 h-4 w-4" />
-              ) : (
-                <Square className="mr-2 h-4 w-4" />
-              )}
-              <span>{isStopped ? "Start" : "Stop"}</span>
-            </DropdownMenuItem>
-            {!isStopped && 
-              <DropdownMenuItem
-                disabled={lifecycleIsLoading}
-                onClick={() => handleLifecycleService("restart")}
-              >
-                <RefreshCw className="mr-2 h-4 w-4" />
-                <span>Restart</span>
-              </DropdownMenuItem>
-            }
+              onAction={handleLifecycleService}
+            />
           </>
         )}
         <DropdownMenuItem 
@@ -114,7 +97,7 @@ export default function MoreActionsPopover({
           <Download className="mr-2 h-4 w-4" />
           <span>Download FDL</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleDownloadFdlORScript(service, "script")}>
+        <DropdownMenuItem disabled={!service.script} onClick={() => handleDownloadFdlORScript(service, "script")}>
           <Download className="mr-2 h-4 w-4" />
           <span>Download Script</span>
         </DropdownMenuItem>

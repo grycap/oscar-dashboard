@@ -20,14 +20,15 @@ import { safeScriptExtractor, yamlToServicesOnly } from "./utils/yamlToService";
 import { Button } from "@/components/ui/button";
 import { Plus, X } from "lucide-react";
 import { errorMessage } from "@/lib/error";
+import { ServiceViewMode } from "../Topbar";
 
 function FDLForm() {
-  const { showFDLModal, setShowFDLModal, refreshServices, formService } =
+  const { showFDLModal, setShowFDLModal, refreshServices, formService, formMode } =
     useServicesContext();
   const [selectedTab, setSelectedTab] = useState<string>("fdl");
   const [editorKey, setEditorKey] = useState(0);
 
-  const existingService = formService && formService.name && formService.name !== "" && formService.script && formService.script !== "script.sh";
+  const existingService = formMode === ServiceViewMode.Update && !!formService.name;
 
   const [fdl, setFdl] = useState("");
   const [script, setScript] = useState<string[]>([""]);
@@ -71,22 +72,15 @@ function FDLForm() {
       return;
     }
 
-    if (!script) {
-      alert.error("Please fill in the script");
-      return;
-    }
-
     const services = yamlToServicesOnly(fdl);
-    if (!services) {
-      return;
-    }
-    if (script.length != services.length) {
-      alert.error("The number of scripts does not match the number of services defined in the FDL file.");
+    if (services.length === 0) {
       return;
     }
     try {
       for (const service of services) {
-        service.script = safeScriptExtractor(service.script.toString(), script);
+        if (service.script) {
+          service.script = safeScriptExtractor(service.script, script);
+        }
       }
     } catch (error) {
       alert.error(`Error: ${errorMessage(error)}`);
@@ -161,7 +155,7 @@ function FDLForm() {
         <DialogHeader>
           <DialogTitle>Create the service using FDL</DialogTitle>
           <DialogDescription>
-            Use the code editor to edit the FDL file and the script.
+            Use the code editor to edit the FDL file and any referenced scripts.
           </DialogDescription>
         </DialogHeader>
         <Tabs className="grid grid-cols-1 grid-rows-[auto_1fr]"
