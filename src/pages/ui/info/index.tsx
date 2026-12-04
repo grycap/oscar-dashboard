@@ -3,7 +3,8 @@ import { useMinio } from "@/contexts/Minio/MinioContext";
 import InfoItem from "./components/InfoItem";
 import InfoBooleanItem from "./components/InfoBooleanItem";
 import InfoListItems from "./components/InfoListItems";
-import { useEffect } from "react";
+import { formatTokenLifetime, getJWTRenainingTime } from "./tokenExpiry";
+import { useEffect, useState } from "react";
 import { useMediaQuery } from "react-responsive";
 import { useSidebar } from "@/components/ui/sidebar";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,12 +14,32 @@ import GenericTopbar from "@/components/Topbar";
 import OscarColors from "@/styles";
 
 function InfoView() {
-  
-  useEffect(() => {
-    document.title ="OSCAR - Info"
-  });
   const { authData, systemConfig, clusterInfo } = useAuth();
   const { endpoint, user, password, egiSession, token, refresh_token } = authData;
+  const [remainingAccessTokenLifetime, setRemainingAccessTokenLifetime] = useState(0);
+  const [remainingRefreshTokenLifetime, setRemainingRefreshTokenLifetime] = useState(0);
+
+  useEffect(() => {
+    document.title = "OSCAR - Info";
+  }, []);
+
+  useEffect(() => {
+    if (!token && !refresh_token) {
+      setRemainingAccessTokenLifetime(0);
+      setRemainingRefreshTokenLifetime(0);
+      return;
+    }
+
+    const updateRemainingTimes = () => {
+      setRemainingAccessTokenLifetime(token ? getJWTRenainingTime(token) : 0);
+      setRemainingRefreshTokenLifetime(refresh_token ? getJWTRenainingTime(refresh_token) : 0);
+    };
+
+    updateRemainingTimes();
+    const intervalId = window.setInterval(updateRemainingTimes, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [refresh_token, token]);
+
   const { providerInfo } = useMinio();
   const { open } = useSidebar();
   // 1976 is the width when flex wrap is applied with the sidebar open
@@ -57,9 +78,21 @@ function InfoView() {
               {token ? (
                 <>
                   <InfoItem label="Subject ID" value={egiSession?.sub ?? ""} enableCopy />
-                  <InfoItem label="Access Token" value={token} isPassword enableCopy />
+                  <InfoItem
+                    label="Access Token"
+                    value={token}
+                    isPassword
+                    enableCopy
+                    detail={`Lifetime remaining: ${formatTokenLifetime(remainingAccessTokenLifetime)}`}
+                  />
                   {refresh_token ? (
-                    <InfoItem label="Refresh Token" value={refresh_token} isPassword enableCopy />
+                    <InfoItem
+                      label="Refresh Token"
+                      value={refresh_token}
+                      isPassword
+                      enableCopy
+                      detail={`Lifetime remaining: ${formatTokenLifetime(remainingRefreshTokenLifetime)}`}
+                    />
                   ) : egiSession?.sub?.endsWith("@egi.eu") ? (
                     <InfoItem
                       label="Refresh Token"

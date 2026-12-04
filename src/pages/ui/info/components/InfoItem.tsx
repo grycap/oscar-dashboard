@@ -11,6 +11,7 @@ interface Props {
   displayLabel?: boolean;
   link?: {url?: string, enableRedirectIcon: boolean;};
   padding?: string;
+  detail?: string;
 }
 
 function InfoItem({
@@ -21,6 +22,7 @@ function InfoItem({
   displayLabel = true,
   link = {enableRedirectIcon: false},
   padding = "16px",
+  detail,
 }: Props) {
   const [isRevealed, setIsRevealed] = useState(false);
 
@@ -42,8 +44,9 @@ function InfoItem({
         padding: padding,
       }}
     >
-      <h2 style={{ fontSize: "13px", fontWeight: "500" }}>
+      <h2 style={{ fontSize: "13px", fontWeight: "500" }} className="flex flex-col gap-0 items-start">
         {displayLabel ? label : ''}
+        {detail && <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{' (' + detail + ')'}</span>}
       </h2>
       <div className={"flex flex-row break-words text-right"}
         style={{
