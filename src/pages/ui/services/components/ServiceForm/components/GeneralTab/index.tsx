@@ -435,6 +435,7 @@ const serviceToDownload = getFDLAndScriptText(formService)
                 <Button
                   className="w-full sm:w-auto flex flex-row gap-2 items-center justify-center"
                   variant="secondary"
+                  disabled={!formService.script}
                   onClick={() => {downloadString(serviceToDownload.scriptText, `${formService.name}-script.sh`)}}
                 >
                   <Download size={16} />

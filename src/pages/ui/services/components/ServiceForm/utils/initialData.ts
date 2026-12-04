@@ -19,7 +19,6 @@ export const defaultService: Service = {
   image_rules: [],
   image: "",
   alpine: false,
-  script: "",
   image_pull_secrets: [],
   environment: {
     variables: {},
