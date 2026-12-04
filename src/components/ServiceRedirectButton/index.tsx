@@ -1,10 +1,12 @@
 import { ExternalLink, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { exposedServiceIsAlive, getExposedServiceUrl, isVersionLower } from "@/lib/utils";
+import { getExposedServiceUrl, isVersionLower } from "@/lib/utils";
+import { pollServiceHealth } from "@/lib/serviceHealth";
 import { Service } from "@/pages/ui/services/models/service";
 import OscarColors from "@/styles";
 import { useAuth } from "@/contexts/AuthContext";
 import getDeploymentStatusApi from "@/api/deployment/getDeploymentStatusApi";
+import { interpolateVariables } from "./interpolation";
 
 
 function ServiceRedirectButton({
@@ -32,128 +34,12 @@ function ServiceRedirectButton({
   const safeHealthcheckPath = healthcheckPath.startsWith("/") ? healthcheckPath.slice(1).trim() : healthcheckPath
   const healthcheckLink = getExposedServiceUrl(endpoint, service.name, safeHealthcheckPath, systemConfig?.config);
   const exposedBaseLink = getExposedServiceUrl(endpoint, service.name, "", systemConfig?.config);
-  const serviceIsStopped = service.deployment?.state === "stopped";
+  const deploymentState = service.deployment?.state;
+  const serviceIsStopped = deploymentState === "stopped";
+  const clusterVersion = clusterInfo?.version;
+  const configReady = !!systemConfig;
+  const { endpoint: authEndpoint, token, user, password } = authData;
       
-  /**
-   * Interpolate variables in the additionalExposedPathArgs string.
-   * This function replaces variables in the format {{ variableName }} with their corresponding values from the
-   * service's environment variables, service properties, or short-lived JWTs.
-   * Examples: env.MY_VAR, service.token, jwt.service.token
-   */
-  async function interpolateVariables(service: Service, additionalExposedPathArgs?: string) {
-    if (!additionalExposedPathArgs) return "";
-
-    const matches = [...additionalExposedPathArgs.matchAll(/{{\s*([^}]+)\s*}}/g)];
-    let interpolatedValue = additionalExposedPathArgs;
-
-    for (const match of matches) {
-      const placeholder = match[0];
-      const variableName = match[1];
-      const splitVariable = variableName.split(".");
-      const prefix = splitVariable[0];
-      const variableKey = splitVariable[1];
-      let resolvedValue = "";
-
-      switch (prefix) {
-        case "env":
-          resolvedValue = service.environment.variables[variableKey] ?? "";
-          break;
-        case "service":
-          const serviceValue = (service[variableKey as keyof Service]);
-          resolvedValue = typeof serviceValue === "string" ? serviceValue : "";
-          break;
-        case "jwt":
-          resolvedValue = await generateJwtPlaceholder(service, splitVariable);
-          break;
-        default:
-          resolvedValue = "";
-      }
-
-      interpolatedValue = interpolatedValue.replace(placeholder, resolvedValue);
-    }
-
-    return interpolatedValue;
-  }
-
-  function resolveStringValue(service: Service, source: string, key: string) {
-    if (source === "env") {
-      return service.environment.variables[key] ?? "";
-    }
-
-    if (source === "service") {
-      const serviceValue = service[key as keyof Service];
-      return typeof serviceValue === "string" ? serviceValue : "";
-    }
-
-    return "";
-  }
-
-  async function generateJwtPlaceholder(service: Service, splitVariable: string[]) {
-    const secretSource = splitVariable[1];
-    const secretKey = splitVariable[2];
-    const secret = resolveStringValue(service, secretSource, secretKey);
-
-    if (!secret) {
-      return "";
-    }
-
-    const token = await signJwt(
-      {
-        sub: service.environment.variables.FILEBROWSER_JWT_SUB ?? "user",
-        groups: ["admin"],
-      },
-      secret,
-      3600
-    );
-
-    return encodeURIComponent(token);
-  }
-
-  async function signJwt(
-    payload: Record<string, unknown>,
-    secret: string,
-    ttlSeconds: number
-  ) {
-    const now = Math.floor(Date.now() / 1000);
-    const encoder = new TextEncoder();
-    const header = base64UrlEncode(encoder.encode(JSON.stringify({
-      alg: "HS256",
-      typ: "JWT",
-    })));
-    const body = base64UrlEncode(encoder.encode(JSON.stringify({
-      ...payload,
-      iat: now,
-      exp: now + ttlSeconds,
-    })));
-    const unsignedToken = `${header}.${body}`;
-    const cryptoKey = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(secret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
-    const signature = await crypto.subtle.sign(
-      "HMAC",
-      cryptoKey,
-      encoder.encode(unsignedToken)
-    );
-
-    return `${unsignedToken}.${base64UrlEncode(new Uint8Array(signature))}`;
-  }
-
-  function base64UrlEncode(bytes: Uint8Array) {
-    let binary = "";
-    bytes.forEach((byte) => {
-      binary += String.fromCharCode(byte);
-    });
-
-    return btoa(binary)
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_")
-      .replace(/=+$/g, "");
-  }
-
   function buildExposedUrl(pathArgs?: string) {
     if (!pathArgs) {
       return exposedBaseLink;
@@ -258,7 +144,7 @@ function ServiceRedirectButton({
 
   useEffect(() => {
     let isMounted = true;
-    if (!systemConfig || !clusterInfo) {
+    if (!configReady || !clusterVersion) {
       return;
     }
 
@@ -280,49 +166,75 @@ function ServiceRedirectButton({
       }
     };
 
+    void buildRedirectLink().catch((error) => {
+      if (isMounted) {
+        console.error(`Failed to build redirect URL for ${service.name}:`, error);
+        setRedirectLink("");
+        setAuthActionLink("");
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [configReady, clusterVersion, service, exposedBaseLink, additionalExposedPathArgs, authActionPathArgs, targetExposedPath]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     const checkStatus = async () => {
+      setIsAlive(null);
+      if (!configReady || !clusterVersion) return;
+
       if (serviceIsStopped) {
-        if (isMounted) setIsAlive(false);
+        setIsAlive(false);
         return;
       }
 
-      if (clusterInfo && isVersionLower(clusterInfo.version, "3.6.4")) {
-        if (isMounted) setIsAlive(true);
+      if (isVersionLower(clusterVersion, "3.6.4")) {
+        setIsAlive(true);
         return;
       }
 
-      if (service.deployment?.state === "ready") {
-        if (isMounted) setIsAlive(true);
+      if (deploymentState === "ready") {
+        setIsAlive(true);
         return;
       }
 
       try {
-        const deploymentStatus = await getDeploymentStatusApi(service.name);
+        const deploymentStatus = await getDeploymentStatusApi(service.name, controller.signal);
+        if (controller.signal.aborted) return;
         if (deploymentStatus.state === "ready") {
-          if (isMounted) setIsAlive(true);
+          setIsAlive(true);
           return;
         }
       } catch (error) {
+        if (controller.signal.aborted) return;
         console.warn(`Deployment status check failed for ${service.name}:`, error);
       }
 
       try {
-        const status = await exposedServiceIsAlive(healthcheckLink, 10000, 20);
-        if (isMounted) { 
+        const status = await pollServiceHealth(healthcheckLink, {
+          endpoint: authEndpoint,
+          serviceName: service.name,
+          token,
+          username: user,
+          password,
+          signal: controller.signal,
+          delay: 10000,
+          attempts: 20,
+        });
+        if (!controller.signal.aborted) {
           setIsAlive(status);
         }
       } catch (error) {
-        if (isMounted) {
+        if (!controller.signal.aborted) {
+          console.error(`Health check failed for ${service.name}:`, error);
           setIsAlive(false);
         }
       }
     };
-    buildRedirectLink();
-    checkStatus();
-    return () => {
-      isMounted = false;
-    };
-  }, [systemConfig, clusterInfo, service, endpoint, additionalExposedPathArgs, authActionPathArgs, targetExposedPath, healthcheckPath, serviceIsStopped]);
+    void checkStatus();
+    return () => controller.abort();
+  }, [configReady, clusterVersion, deploymentState, service.name, serviceIsStopped, healthcheckLink, authEndpoint, token, user, password]);
 
   if (serviceIsStopped) {
     return (

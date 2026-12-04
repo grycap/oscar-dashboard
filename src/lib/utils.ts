@@ -7,7 +7,6 @@ import { AuthData } from "@/contexts/AuthContext";
 import { SystemConfig } from "@/models/systemConfig";
 import { Service, StorageProviders } from "@/pages/ui/services/models/service";
 import { _Object, CommonPrefix } from "@aws-sdk/client-s3";
-import axios from "axios";
 import { type ClassValue, clsx } from "clsx"
 import { MutableRefObject } from "react";
 import { twMerge } from "tailwind-merge"
@@ -155,59 +154,6 @@ export function generateReadableName(length = 6) {
   return name;
 }
 
-export async function exposedServiceIsAlive(url: string, delay = 6000, attempts = -1): Promise<boolean> {
-  for (let i = 0; i < attempts || attempts === -1; i++) {
-    try {
-      const response = await fetch(url, { 
-        method: 'HEAD',
-        mode: 'cors',
-        credentials: 'omit'
-      });
-      if (response.ok) {
-        return true;
-      } else if (response.status !== 503) {
-        const response = await fetch(url, { 
-          method: 'GET',
-          mode: 'cors',
-          credentials: 'omit'
-        });
-        if (response.ok) {
-          return true;
-        }
-      }
-    } catch (error) {
-      console.error(`Attempt ${i + 1} failed:`, error);
-    }
-    await sleep(delay);
-  }
-  
-  return false;
-}
-
-export async function axiosExposedServiceIsAlive(url: string, delay = 6000, attempts = 100): Promise<boolean> {
-  for (let i = 0; i < attempts || attempts === -1; i++) {
-    try {
-      const response = await axios.head(url);
-      if (response.status === 200) {
-        return true;
-      }
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        if (error.response && error.response.status !== 503) {
-          const response = await axios.get(url);
-          if (response.status === 200) {
-            return true;
-          }
-        }
-      }
-      console.error(`Attempt ${i + 1} failed:`, error);
-    }
-    await sleep(delay);
-  }
-  
-  return false;
-}
-
 export function isVersionLower(version: string, target: string) {
   if (target === "devel") return true;
   if (version === "devel") return false;
@@ -264,10 +210,6 @@ export function getAllowedVOs(systemConfig: { config: SystemConfig } | null, aut
   // Filter allowed VOs based on user's VOs
   const filteredVOs = systemConfig.config.oidc_groups.filter((vo) => userVOs.includes(vo.replace('/', '')));
   return filteredVOs.length > 0 ? filteredVOs : systemConfig.config.oidc_groups;
-}
-
-function sleep(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 export async function delay(ms: number): Promise<boolean> {
