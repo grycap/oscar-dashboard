@@ -110,6 +110,7 @@ interface Replica {
 }
 
 interface Synchronous {
+  mode?: "" | "script" | "http"
   min_scale: number;
   max_scale: number;
 }
@@ -202,7 +203,7 @@ export interface Service {
   interlink_node_name: string;
   image_rules: [];
   alpine: boolean;
-  script: string;
+  script?: string;
   image_pull_secrets: string[];
   environment: {
     variables: Record<string, string>;

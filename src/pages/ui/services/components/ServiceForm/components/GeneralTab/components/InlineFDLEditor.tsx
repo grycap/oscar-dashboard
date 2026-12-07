@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -6,25 +6,18 @@ import Editor from "@/components/ThemedEditor";
 import RequestButton from "@/components/RequestButton";
 import useServicesContext from "@/pages/ui/services/context/ServicesContext";
 import updateServiceApi from "@/api/services/updateServiceApi";
-import yamlToServices from "@/pages/ui/services/components/FDL/utils/yamlToService";
+import yamlToServices, { yamlToServicesOnly } from "@/pages/ui/services/components/FDL/utils/yamlToService";
 import { alert } from "@/lib/alert";
 import { getFDLAndScriptText, useArrayPorts, usesDNSRoutes } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import getServiceApi from "@/api/services/getServiceApi";
 import createServiceApi from "@/api/services/createServiceApi";
+import { ServiceViewMode } from "@/pages/ui/services/components/Topbar";
 
 function InlineFDLEditor({ mode = "api" }: { mode?: "api" | "inline-edit" }) {
-  const { formService, setFormService, refreshServices } = useServicesContext();
+  const { formService, setFormService, refreshServices, formMode } = useServicesContext();
   const { systemConfig, clusterInfo } = useAuth();
-  const existingService = useMemo(
-    () =>
-      !!(
-        formService?.name &&
-        formService?.script &&
-        formService.script !== "script.sh"
-      ),
-    [formService]
-  );
+  const existingService = formMode === ServiceViewMode.Update;
 
   const [isOpen, setIsOpen] = useState(false);
   const [selectedTab, setSelectedTab] = useState<"fdl" | "script">("fdl");
@@ -65,8 +58,12 @@ function InlineFDLEditor({ mode = "api" }: { mode?: "api" | "inline-edit" }) {
     }
 
     if (!script) {
-      alert.error("Please fill in the script");
-      return;
+      const parsedServices = yamlToServicesOnly(fdl);
+      if (parsedServices.length === 0) return;
+      if (parsedServices.some((service) => service.script)) {
+        alert.error("Please fill in the script");
+        return;
+      }
     }
 
     if (!systemConfig || !clusterInfo) {

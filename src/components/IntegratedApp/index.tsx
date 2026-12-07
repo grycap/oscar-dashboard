@@ -16,6 +16,7 @@ import DeleteDialog from "../DeleteDialog";
 import GenericTopbar from "../Topbar";
 import ResponsiveOwnerField from "../ResponsiveOwnerField";
 import { errorMessage } from "@/lib/error";
+import ServiceLifecycleActions, { isExposedService, useServiceLifecycleActions } from "@/components/ServiceLifecycleActions";
 
 interface IntegratedAppProps {
     appName: string;
@@ -43,6 +44,7 @@ function IntegratedApp({
   const { setServices } = useServicesContext();
   const location = useLocation();
   const [isLoading, setIsLoading] = useState(false);
+  const { pending, loadDeployment, handleLifecycleService } = useServiceLifecycleActions();
   
   const navigate = useNavigate();
   
@@ -155,7 +157,11 @@ function IntegratedApp({
           actions={[
           {
             button: (service) => (
-              <DropdownMenu>
+              <DropdownMenu onOpenChange={(open) => {
+                if (open && isExposedService(service) && !service.deployment) {
+                  void loadDeployment(service);
+                }
+              }}>
                 <DropdownMenuTrigger asChild title="More actions">
                   <Button variant={"link"} size="icon" tooltipLabel="More Actions">
                     <MoreVertical />
@@ -168,14 +174,18 @@ function IntegratedApp({
                   </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem 
-                    onClick={() => {
-                      handleRestartService(service);
-                    }}
-                  >
-                    <RefreshCcwIcon className="mr-2 h-4 w-4" />
-                    <span>Restart</span>
-                  </DropdownMenuItem>
+                  {isExposedService(service) ? (
+                    <ServiceLifecycleActions
+                      service={service}
+                      disabled={!service.deployment || pending.has(service.name)}
+                      onAction={(action) => handleLifecycleService(service, action)}
+                    />
+                  ) : (
+                    <DropdownMenuItem onClick={() => handleRestartService(service)}>
+                      <RefreshCcwIcon className="mr-2 h-4 w-4" />
+                      <span>Restart</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem 
                     onClick={() => {
                         setFormService(service);

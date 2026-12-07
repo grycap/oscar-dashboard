@@ -71,7 +71,7 @@ export const serviceSchema = z.object({
   image: z.string().min(1, "Docker image is required"),
   cpu: z.string().min(1, "CPU cores are required"),
   memory: z.string().min(1, "Memory is required"),
-  script: z.string().min(1, "Script is required"),
+  script: z.string().optional(),
   visibility: z.nativeEnum(ServiceVisibility).optional(),
 });
 
