@@ -1,10 +1,11 @@
-import axios, { AxiosInstance } from "axios";
+import axios, { type AxiosInstance } from "axios";
 
 interface InvokeServiceSyncProps {
   serviceName: string;
   file: File;
   token: string;
   endpoint: string;
+  encoding?: "base64" | "binary";
 }
 
 function readFile(file: File): Promise<string> {
@@ -31,19 +32,21 @@ export default async function invokeServiceSync({
   file,
   token,
   endpoint,
+  encoding = "base64",
 }: InvokeServiceSyncProps) {
   const axiosInstance: AxiosInstance = axios.create();
 
   try {
-    const fileData: string = await readFile(file);
-
-    const base64 = btoa(fileData);
+    const data = encoding === "binary" ? file : btoa(await readFile(file));
 
     const response = await axiosInstance({
       method: "post",
       url: endpoint + "/run/" + serviceName,
-      headers: { Authorization: `Bearer ${token}` },
-      data: base64,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(encoding === "binary" ? { "Content-Type": "application/octet-stream" } : {}),
+      },
+      data,
     });
 
     return response.data;
