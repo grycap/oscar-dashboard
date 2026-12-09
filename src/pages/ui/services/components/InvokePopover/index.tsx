@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import JSZip from "jszip";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,7 +32,6 @@ import {
 import useServicesContext from "../../context/ServicesContext";
 import { Service } from "../../models/service";
 import { alert } from "@/lib/alert";
-import OscarColors from "@/styles";
 import { useAuth } from "@/contexts/AuthContext";
 import RequestButton from "@/components/RequestButton";
 import invokeServiceSync from "@/api/invoke/invokeServiceSync";
@@ -45,6 +44,8 @@ import { getMimeTypeFromPath } from "@/lib/mimeType";
 import { errorMessage } from "@/lib/error";
 import { getEditableLanguage } from "@/lib/mimeType";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 
 type View = "upload" | "editor" | "response";
 type RequestFileType = "text" | "image" | "binary";
@@ -66,8 +67,10 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
   const { formService } = useServicesContext();
   const { authData } = useAuth();
   const currentService = service ?? formService;
+  const encodingSwitchId = useId();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [sendBinary, setSendBinary] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [fileContent, setFileContent] = useState<string>("");
   const [fileType, setFileType] = useState<RequestFileType | null>(null);
@@ -116,7 +119,7 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
           <div className="flex flex-col items-center text-center">
           <FileWarningIcon className="h-6 w-6 mb-2" />
           <AlertDescription className="mt-1 text-sm">
-            This file will be sent as-is. Preview and editing are not available for this file type.
+            Preview and editing are not available for this file type.
           </AlertDescription>
           </div>
         </Alert>
@@ -184,6 +187,7 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
         serviceName: currentService?.name,
         token,
         endpoint: authData.endpoint,
+        encoding: sendBinary ? "binary" : "base64",
       });
       const responseString = responseLocal as string;
       setResponse(responseString);
@@ -259,26 +263,40 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
   };
 
   const renderUploadView = () => (
-    <div className="grid grid-cols-1 w-full overflow-y-auto">
+    <div className="grid h-full min-h-0 w-full grid-cols-1 overflow-y-auto">
       {!file ? (
         <>
           <input
             type="file"
             ref={fileInputRef}
-            onChange={(e) =>
-              e.target.files && handleFileUpload(e.target.files[0])
-            }
+            onChange={(e) => {
+              const selectedFile = e.target.files?.[0];
+              if (selectedFile) handleFileUpload(selectedFile);
+            }}
             className="hidden"
           />
-          <div className="grid grid-cols-1 grid-rows-[1fr_auto] gap-2">
-            <div className="h-full my-auto border-2 border-dashed cursor-pointer border-gray-300 rounded-lg p-8 text-center flex flex-col items-center justify-center gap-4"
+          <div className="grid min-h-0 grid-cols-1 grid-rows-[1fr_auto] gap-4">
+            <div className="flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center transition-colors hover:border-teal-600 hover:bg-teal-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 dark:border-slate-700 dark:bg-slate-900/50 dark:hover:bg-slate-900"
+              role="button"
+              tabIndex={0}
+              aria-label="Choose a file to invoke the service"
               onDragOver={handleDragOver}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(event) => {
+                if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
             >
-              <Upload className="h-8 w-8" />
-              Drag and drop your file here or click to open the file explorer
-              <Button>Upload file</Button>
+              <span className="rounded-lg bg-white p-3 text-teal-700 shadow-sm dark:bg-slate-800 dark:text-teal-300">
+                <Upload className="h-6 w-6" />
+              </span>
+              <div>
+                <p className="font-medium">Choose a file to invoke the service</p>
+                <p className="mt-1 text-sm text-muted-foreground">Drag and drop a file here, or browse your computer.</p>
+              </div>
             </div>
             <div className="flex justify-center items-center">
               <Button
@@ -290,50 +308,60 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
                   setSelectedLanguage("plaintext");
                 }}
               >
-                Or use the code editor
+                Use the code editor instead
                 <ArrowRight className="h-4 w-4 ml-2" />
               </Button>
             </div>
           </div>
         </>
       ) : (
-        <div className="grid grid-cols-1 grid-rows-[auto_1fr] bg-muted rounded-lg w-full h-full ">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center space-x-2">
+        <div className="grid min-h-0 min-w-0 grid-cols-1 grid-rows-[auto_1fr] rounded-xl border bg-slate-50 w-full h-full p-4 dark:bg-slate-900/50">
+          <div className="flex flex-col items-start gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 max-w-full items-center gap-2">
               {fileType === "image" ? (
-                <ImageIcon className="h-5 w-5" />
+                <ImageIcon className="h-5 w-5 shrink-0" />
               ) : (
-                <FileText className="h-5 w-5" />
+                <FileText className="h-5 w-5 shrink-0" />
               )}
-              <span className="font-medium">{file.name}</span>
-              <span className="text-sm text-muted-foreground">
+              <span className="truncate font-medium" title={file.name}>{file.name}</span>
+              <span className="shrink-0 text-sm text-muted-foreground">
                 ({formatFileSize(file.size)})
               </span>
             </div>
-            {fileType === "text" && (
-              <Button
-                variant="outline"
-                onClick={() => setCurrentView("editor")}
-              >
-                Edit in code editor
-                <ArrowRight className="h-4 w-4 ml-2" />
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              {fileType === "text" && (
+                <Button
+                  variant="outline"
+                  onClick={() => setCurrentView("editor")}
+                >
+                  Edit in code editor
+                  <ArrowRight className="h-4 w-4 ml-2" />
+                </Button>
+              )}
+              <Button variant="destructive" onClick={removeFile}>
+                <Trash2 className="h-4 w-4 mr-2" /> Remove
               </Button>
-            )}
-            <Button variant="destructive" size="sm" onClick={removeFile}>
-              <Trash2 className="h-4 w-4 mr-2" /> Remove
-            </Button>
+            </div>
           </div>
           {fileType === "image" && (
-            <div className="grid grid-cols-1 grid-rows-[auto_1fr] mt-4">
+            <div className="grid min-h-0 grid-cols-1 grid-rows-[auto_1fr] gap-2 pt-4">
               <h4 className="text-md font-semibold mb-2">Preview</h4>
               <img
                 src={URL.createObjectURL(file)}
                 alt="Uploaded file"
-                className="max-w-full h-auto max-h-[200px] rounded"
+                className="max-h-full max-w-full rounded object-contain"
               />
             </div>
           )}
           {fileType === "binary" && fileFormatWarrgingView()}
+          {fileType === "text" && (
+            <div className="flex min-h-0 flex-col pt-4">
+              <h4 className="mb-2 text-sm font-medium">File preview</h4>
+              <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-white p-3 text-sm dark:bg-slate-950">
+                {fileContent}
+              </pre>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -564,17 +592,16 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
   };
 
   const renderEditorView = () => (
-    <div className="grid grid-cols-1 grid-rows-[auto_1fr] w-full gap-2">
-      <div className="flex justify-between items-start gap-4">
+    <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] w-full gap-3">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <Button
           variant="outline"
           onClick={() => setCurrentView("upload")}
-          className="mb-4"
         >
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Upload
         </Button>
         <Select value={selectedLanguage} onValueChange={setSelectedLanguage}>
-          <SelectTrigger>
+          <SelectTrigger aria-label="Editor language" className="w-full sm:w-48">
             <SelectValue placeholder="Select a language" />
           </SelectTrigger>
           <SelectContent>
@@ -592,14 +619,16 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
           </SelectContent>
         </Select>
       </div>
-      <Editor
-        height="100%"
-        width="100%"
-        language={selectedLanguage}
-        value={fileContent}
-        onChange={handleEditorChange}
-        options={{ minimap: { enabled: false } }}
-      />
+      <div className="min-h-0 overflow-hidden rounded-lg border">
+        <Editor
+          height="100%"
+          width="100%"
+          language={selectedLanguage}
+          value={fileContent}
+          onChange={handleEditorChange}
+          options={{ minimap: { enabled: false } }}
+        />
+      </div>
     </div>
   );
 
@@ -612,7 +641,7 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
             setResponseType(value as ResponseType)
           }
         >
-          <SelectTrigger className="w-[100px]">
+          <SelectTrigger aria-label="Response type" className="w-[100px]">
             <SelectValue placeholder="Select a response type" />
           </SelectTrigger>
           <SelectContent>
@@ -639,20 +668,23 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
             </div>
           )}
           {responseType === "image" && (
-            <img
-              src={`data:${responsePayloadMimeType || "image/png"};base64,${responsePayloadBase64}`}
-              alt="Response"
-            />
+            <div className="h-full overflow-auto">
+              <img
+                src={`data:${responsePayloadMimeType || "image/png"};base64,${responsePayloadBase64}`}
+                alt="Response"
+                className="max-w-full"
+              />
+            </div>
           )}
           {responseType === "file" && (
             <div
-              className="h-full w-full min-h-0"
+              className="flex h-full w-full min-h-0 flex-col gap-3"
             >
-              <div className="overflow-y-auto whitespace-pre-wrap break-words h-full w-full min-h-0">
+              <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words">
               {responseFileContent}
               </div>
               {responseDownloadUrl && (
-                <div className="mt-5">
+                <div>
                   <Button variant="outline" onClick={handleDownloadResponse}>
                     <Download className="h-4 w-4 mr-2" />
                     Download file
@@ -764,6 +796,7 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
     setFile(null);
     setFileContent("");
     setFileType(null);
+    setSendBinary(false);
     setCurrentView("upload");
     setSelectedLanguage("plaintext");
     setResponse("");
@@ -794,7 +827,7 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
   }, [isOpen]);
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog modal open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         {triggerRenderer ?? (
           <Button variant="outline">
@@ -803,25 +836,45 @@ export function InvokePopover({ service, triggerRenderer }: Props) {
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="grid grid-cols-1 grid-rows-[auto_1fr_auto] w-screen sm:w-[70%] 2xl:w-[60%] h-[90%] sm:h-[80%] 2xl:h-[60%] gap-5">
-        <DialogHeader>
-          <DialogTitle>
-            <span style={{ color: OscarColors.DarkGrayText }}>
-              {`Invoke service: `}
-            </span>
-            {currentService?.name}
-          </DialogTitle>
+      <DialogContent className="grid h-[min(90dvh,760px)] w-[calc(100%-1rem)] max-w-5xl grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-xl p-0 shadow-2xl">
+        <DialogHeader className="space-y-0 border-b px-5 py-5 pr-12 text-left sm:px-6 sm:pr-12">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-teal-50 p-2 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+              <Terminal className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <DialogTitle className="break-words">Invoke service: {currentService?.name}</DialogTitle>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {currentView === "response" ? "Review the service response." : "Choose the request content and how to send it."}
+              </p>
+            </div>
+          </div>
+          {currentView !== "response" && (
+            <div className="flex flex-wrap items-center gap-2 pt-4">
+              <span className="mr-1 text-sm font-medium">Request encoding</span>
+              <span className="text-sm text-muted-foreground">Base64</span>
+              <Switch
+                id={encodingSwitchId}
+                checked={sendBinary}
+                onCheckedChange={setSendBinary}
+                aria-label="Send request as binary"
+              />
+              <Label htmlFor={encodingSwitchId} className="cursor-pointer">Binary</Label>
+            </div>
+          )}
         </DialogHeader>
-        {currentView === "upload" && renderUploadView()}
-        {currentView === "editor" && renderEditorView()}
-        {currentView === "response" && renderResponseView()}
-        <div className="grid grid-cols-1 sm:grid-cols-[auto] sm:justify-end">
+        <div className="min-h-0 overflow-hidden px-5 py-4 sm:px-6">
+          {currentView === "upload" && renderUploadView()}
+          {currentView === "editor" && renderEditorView()}
+          {currentView === "response" && renderResponseView()}
+        </div>
+        <div className="flex items-center justify-end border-t bg-slate-50 px-5 py-4 dark:bg-slate-900/50 sm:px-6">
           {currentView !== "response" ? (
             <RequestButton variant="mainGreen" request={invokeService}>
               Invoke Service
             </RequestButton>
           ) : (
-            <Button variant="outline" onClick={() => resetForm()}>
+            <Button className="ml-auto" variant="outline" onClick={() => resetForm()}>
               <ArrowLeft className="h-4 w-4 mr-2" /> Go back
             </Button>
           )}
