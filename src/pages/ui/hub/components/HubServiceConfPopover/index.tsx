@@ -278,8 +278,8 @@ const ServiceDeployForm = forwardRef<ServiceDeployFormHandle, ServiceDeployFormP
     }
 
     {
-      let scriptText = "echo 'No script provided'";
-      if (!isModelServingService) {
+      let scriptText: string | undefined = undefined;
+      if (roCrateServiceDef.scriptUrl) {
         const scriptResponse = await fetch(roCrateServiceDef.scriptUrl);
         scriptText = await scriptResponse.text();
       }
