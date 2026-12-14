@@ -235,10 +235,11 @@ function AgentsServiceConfPopover({ roCrateServiceDef, service, isOpen = false, 
           : `/tmp/${formData.name}`;
 
     try {
-      const scriptResponse = await fetch(roCrateServiceDef.scriptUrl);
-      const scriptText = await scriptResponse.text();
-
-      service.script = scriptText
+      if (roCrateServiceDef.scriptUrl) {
+        const scriptResponse = await fetch(roCrateServiceDef.scriptUrl);
+        const scriptText = await scriptResponse.text();
+        service.script = scriptText
+      }
       const serviceName = formData.name || nameService();
 
       const modifiedService: Service = {

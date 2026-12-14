@@ -235,8 +235,9 @@ async function parseROCrateDataJScore(githubUser, githubRepo, githubBranch, crat
         service.agentType = crateRoot.agentMode;
       }
 
-      if ((service.fdlUrl === "" || service.scriptUrl === "" || service.iconUrl === "") ||
-         (isAgentService && service.agentType === "")) {
+      if ((service.fdlUrl === "" || service.iconUrl === "") ||
+         (isAgentService && service.agentType === "")) 
+      {
         console.error(`Skip invalid service definition file: ${file.path}`);
         continue;
       }

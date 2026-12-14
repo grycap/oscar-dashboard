@@ -2,7 +2,7 @@ export interface RoCrateServiceDefinition {
     name: string;
     description: string;
     fdlUrl: string;
-    scriptUrl: string;
+    scriptUrl?: string;
     author: string;
     type: Array<string>;
     iconUrl: string;
@@ -20,7 +20,7 @@ export interface RoCrateAgentServiceDefinition {
     name: string;
     description: string;
     fdlUrl: string;
-    scriptUrl: string;
+    scriptUrl?: string;
     author: string;
     type: Array<string>;
     iconUrl: string;
